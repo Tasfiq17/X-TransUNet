@@ -1,71 +1,28 @@
-# X-TransUNet
+# X-TransUNet: explainable federated chest X-ray lung segmentation
 
-**A Privacy-Preserving, Explainable Federated Learning Framework for Chest X-Ray Lung Segmentation**
+Code accompanying the manuscript "X-TransUNet: An Explainable Federated Learning Framework for Chest X-Ray Lung Segmentation" (submitted to Computerized Medical Imaging and Graphics).
 
-## Overview
+## Contents
+- `project_A_NEW_GC_4.ipynb` - full Colab pipeline: data indexing and 80/20 per-client split (seed 42), TransUNetMini, Flower/FedAvg simulation (15 rounds, 1 local epoch, Adam 1e-4, batch 8), centralized baseline, no-ViT ablation, three earlier repetitions, attention and Grad-CAM audits, JSRT external evaluation (original single runs).
+- `colab_patch_standalone.ipynb` - self-contained notebook (executed, with outputs) that loads the saved checkpoints and computes the lung-area chance level, the Grad-CAM / Grad-CAM++ audits, per-client and per-seed values, the paired bootstrap, and the qualitative figures.
+- `colab_repeats_covidqu.ipynb` - seeded repetitions (5 seeds x federated / centralized / no-ViT, PyTorch FedAvg), statistics, shuffled-attention control, COVID-QU-Ex zero-shot evaluation. Resumable; writes `final_results.json`.
+- `colab_addon_jsrt_perimage.ipynb` - inference-only add-on: the 15 seeded checkpoints on JSRT and COVID-QU-Ex with per-image Dice, lower-tail statistics and paired bootstrap (writes `addon_results.json`).
+- `colab_central_reset.ipynb` - trains the optimizer-matched centralized arm (fresh Adam every epoch, 5 seeds), then compares all four arms in-domain and zero-shot on JSRT and COVID-QU-Ex (writes `central_reset_results.json`).
+- `colab_audit_heads_gradcam.ipynb` - inference-only audit v2: per-head attention with held-out head selection, shuffled control for Grad-CAM, and Grad-CAM at several layers/resolutions (writes `audit_v2_results.json`).
+- `results/central_reset_results.json`, `results/audit_v2_summary.json` - outputs of the two notebooks above (the per-model `audit_v2_results.json` is large and kept in Drive).
+- `results/addon_results.json` - output of the add-on notebook (per-image Dice and lower-tail statistics on JSRT and COVID-QU-Ex).
+- `results/final_results_repeats.json` - output of `colab_repeats_covidqu.ipynb` (used by `make_figures.py` for Figures 6 and 12, together with the two files above; Figure 10 uses `audit_v2_summary.json`).
+- `results/results.json` - numbers behind every chart, copied from the printed notebook outputs.
+- `make_figures.py`, `make_fig_pipeline.py` - regenerate the vector chart figures and the pipeline figure: `python make_figures.py out/ && python make_fig_pipeline.py out/pipeline.pdf`.
 
-X-TransUNet is a federated deep learning framework for automated lung segmentation from chest X-ray images.
+## Data (not redistributed here)
+Montgomery County and Shenzhen chest X-ray sets (U.S. National Library of Medicine; Jaeger et al., 2014; masks: Candemir et al., 2014) JSRT (Shiraishi et al., 2000; masks: van Ginneken et al., 2006) and COVID-QU-Ex (https://www.kaggle.com/datasets/anasmohammedtahir/covidqu). Download them from their original sources and place them as described in the first notebook cells.
 
-The project explores collaborative model training across distributed datasets without requiring participating institutions to exchange their raw training images.
+## Notes
+- Dice/IoU are computed per mini-batch of up to 8 images (pixels pooled across the batch) and averaged weighted by batch size.
+- The quantitative explainability audit uses Grad-CAM weighting; the qualitative figures use Grad-CAM++ (pytorch-grad-cam).
+- In the original Flower runs, seeds were set in the Colab driver process only; Flower worker processes are not seeded. The five-seed repetitions use a direct PyTorch FedAvg implementation in which initialization and mini-batch order are seeded (GPU kernels are not forced to be deterministic).
+- COVID-QU-Ex (Tahir et al., 2021) is used only as a zero-shot external test; its lung masks were bootstrapped from networks trained on Montgomery/Shenzhen masks.
 
-It combines a TransUNet-based segmentation architecture with federated learning and explainable AI techniques to investigate segmentation performance and model interpretability.
-
-## Key Features
-
-- Federated learning simulation using Flower
-- TransUNet-based lung segmentation
-- Transformer-based feature representation
-- Attention-map visualization
-- Grad-CAM++ explainability analysis
-- Dice coefficient and Intersection over Union (IoU) evaluation
-- Comparison with centralized training
-- Ablation experiments without the transformer component
-- External evaluation using the JSRT dataset
-
-## Implementation
-
-The implementation is provided as a Google Colab notebook.
-
-**Main file:** `X_TransUNet_Research.ipynb`
-
-The project uses Python and PyTorch, together with Flower, OpenCV, Albumentations, and other supporting libraries.
-
-## Getting Started
-
-1. Open the notebook in Google Colab.
-2. Install the required dependencies using the installation cells.
-3. Mount Google Drive.
-4. Prepare the datasets according to the paths specified in the notebook.
-5. Run preprocessing and model initialization.
-6. Execute the federated training experiments.
-7. Evaluate the trained model and generate the visualizations.
-
-Some evaluation cells require previously saved checkpoints and must be executed after training.
-
-## Experimental Evaluation
-
-The notebook includes federated and centralized experiments, segmentation performance evaluation, ablation studies, and explainability visualizations.
-
-The reported experimental findings and detailed methodology are described in the associated research manuscript.
-
-## Data Availability
-
-Datasets are not redistributed through this repository. Users must obtain the required datasets from their original providers and comply with the applicable licensing and access conditions.
-
-## Model Checkpoints
-
-The notebook references saved model checkpoints for evaluating trained models. These checkpoints are not included unless separately provided in the repository or its releases.
-
-## Associated Publication
-
-**X-TransUNet: A Privacy-Preserving, Explainable Federated Learning Framework for Chest X-Ray Lung Segmentation**
-
-Journal submission.
-
-## Citation
-
-If you use this implementation, please cite the associated research publication once its bibliographic details are available.
-
-## License
-
-See the repository's LICENSE file for applicable terms.
+## Licence and citation
+Code: MIT (see `LICENSE`). Public repository: https://github.com/Tasfiq17/X-TransUNet . Cite via `CITATION.cff`.

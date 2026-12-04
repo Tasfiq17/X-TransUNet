@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "X-TransUNet: federated chest X-ray lung segmentation with round-wise explainability audit"
+authors:
+  - family-names: Alam
+    given-names: Md Tasfiqul
+  - family-names: Nodia
+    given-names: Meheroja Alam
+  - family-names: Chowdhury
+    given-names: Antu
+  - family-names: Das
+    given-names: Udoy
+  - family-names: Sen
+    given-names: Rajarshi
+license: MIT
+version: 1.0.0
+date-released: 2026-10-25

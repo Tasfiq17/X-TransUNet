@@ -17,6 +17,9 @@ BLUE, ORANGE, GREEN, VERM, PURPLE = "#0072B2", "#E69F00", "#009E73", "#D55E00", 
 out = sys.argv[1] if len(sys.argv) > 1 else "."
 os.makedirs(out, exist_ok=True)
 R = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "results.json")))
+HERE = os.path.dirname(os.path.abspath(__file__))
+CR = json.load(open(os.path.join(HERE, "results", "central_reset_results.json")))     # optimizer-matched centralized arm
+AU = json.load(open(os.path.join(HERE, "results", "audit_v2_summary.json")))          # per-head attention, Grad-CAM controls
 W, H = 3.5, 2.5
 
 def save(fig, name):
@@ -34,24 +37,30 @@ ax.set_ylim(0.78, 1.0); ax.set_xticks([1, 3, 5, 7, 9, 11, 13, 15]); ax.grid(alph
 ax.legend(loc="lower right", frameon=False)
 save(fig, "dice_iou_rounds")
 
-# --- multi-seed dot plot ---
-s = R["seeds"]; p = R["primary_run_round15"]
-fig, axs = plt.subplots(2, 1, figsize=(W, H * 1.25), sharex=True)
-labels = ["Seed 0", "Seed 1", "Seed 2", "Primary run"]
-for ax, key, mean, sd, ttl in [(axs[0], "dice", s["mean_dice"], s["sd_dice"], "Dice"),
-                               (axs[1], "iou", s["mean_iou"], s["sd_iou"], "IoU")]:
-    vals = s[key]
-    ax.axhspan(mean - sd, mean + sd, color="0.88", lw=0)
-    ax.axhline(mean, color="0.4", lw=0.8, ls="--")
-    ax.plot(range(3), vals, "o", color=BLUE if key == "dice" else ORANGE, ms=5)
-    ax.plot([3], [p[key]], "D", mfc="white", mec="k", ms=5)
-    for i, v in enumerate(vals + [p[key]]):
-        ax.annotate(f"{v:.4f}", (i, v), textcoords="offset points", xytext=(0, 6), ha="center", fontsize=6.5)
-    ax.set_title(f"{ttl}  (mean {mean:.4f} ± {sd:.4f})", fontsize=7.5)
-    ax.set_xticks(range(4)); ax.set_xticklabels(labels); ax.set_xlim(-0.6, 3.6)
-    lo, hi = min(vals + [p[key]]) , max(vals + [p[key]]); pad = (hi - lo) * 0.9 + 0.0004
-    ax.set_ylim(lo - pad, hi + pad); ax.grid(axis="y", alpha=0.3, lw=0.4)
-axs[0].set_ylabel("Round-15 Dice"); axs[1].set_ylabel("Round-15 IoU")
+# --- repeated seeded runs: four arms x five seeds ---
+RP = json.load(open(os.path.join(HERE, "results", "final_results_repeats.json")))
+p = R["primary_run_round15"]
+ARMS = ["fed", "central", "central_reset", "ablation"]
+ARMC = {"fed": BLUE, "central": ORANGE, "central_reset": GREEN, "ablation": PURPLE}
+ARML = {"fed": "Federated", "central": "Centralized", "central_reset": "Centralized,\nAdam reset", "ablation": "Federated,\nno ViT"}
+def arm_vals(key, arm):
+    src = CR["indomain_summary"][key] if arm == "central_reset" else RP["summary"][key]
+    return np.array(src[arm]["values"])
+fig, axs = plt.subplots(2, 1, figsize=(W * 1.15, H * 1.3), sharex=True)
+for ax, key, ttl in [(axs[0], "dice_batch", "Dice"), (axs[1], "iou_batch", "IoU")]:
+    lo, hi = 1, 0
+    for k, arm in enumerate(ARMS):
+        v = arm_vals(key, arm); m, sd = v.mean(), v.std(ddof=1)
+        jit = np.linspace(-0.18, 0.18, len(v))
+        ax.plot(k + jit, v, "o", color=ARMC[arm], ms=3.6, alpha=0.9)
+        ax.hlines(m, k - 0.3, k + 0.3, color="k", lw=1.1); ax.vlines(k + 0.33, m - sd, m + sd, color="k", lw=0.9)
+        ax.annotate(f"{m:.4f}", (k + 0.33, m), textcoords="offset points", xytext=(4, 0), ha="left", va="center", fontsize=6.0)
+        lo, hi = min(lo, v.min()), max(hi, v.max())
+    pv = p["dice" if key == "dice_batch" else "iou"]
+    ax.plot([-0.5], [pv], "D", mfc="white", mec="k", ms=4.2)
+    lo, hi = min(lo, pv), max(hi, pv); pad = (hi - lo) * 0.12
+    ax.set_ylim(lo - pad, hi + pad); ax.grid(axis="y", alpha=0.3, lw=0.4); ax.set_ylabel(f"Round-15 {ttl}")
+axs[1].set_xticks(range(4)); axs[1].set_xticklabels([ARML[a] for a in ARMS], fontsize=6.8); axs[1].set_xlim(-0.8, 3.9)
 fig.tight_layout(); save(fig, "multiseed")
 
 # --- per-client dot plot ---
@@ -77,11 +86,45 @@ ax.set_xlabel("Federated communication round"); ax.set_ylabel("In-mask activatio
 ax.set_xticks(xr); ax.set_ylim(0.62, 0.84); ax.grid(alpha=0.3, lw=0.4); ax.legend(frameon=False, loc="center right")
 save(fig, "gradcam_layer_comparison")
 
-fig, ax = plt.subplots(figsize=(W, H))
-ax.plot(xr, g4, "s-", color=PURPLE, ms=3.5, lw=1.2, label="Grad-CAM, dec_conv4")
-ax.plot(xr, att, "o-", color=GREEN, ms=3.5, lw=1.2, label="Transformer attention")
-ax.axhline(chance, color="0.4", ls=":", lw=1.0, label=f"Chance level ({chance:.3f})")
-ax.set_xlabel("Federated communication round"); ax.set_ylabel("In-mask activation fraction")
-ax.set_xticks(xr); ax.set_ylim(0.15, 0.9); ax.grid(alpha=0.3, lw=0.4); ax.legend(frameon=False, loc="center right")
+# --- excess over the shuffled control: every signal, resolution-matched (replaces the per-round plot; per-round values are in Table 5) ---
+SB = AU["summary_by_arm"]
+rows = [("Attention, head-averaged (7x7)", "attention_avg_real_minus_shuffled", ["fed", "central", "central_reset"]),
+        ("Attention, best head, held-out half (7x7)", "heads_best_heldout_excess", ["fed", "central", "central_reset"]),
+        ("Grad-CAM, layer4 (7x7)", "gc_layer4_native7_real_minus_shuffled", ARMS),
+        ("Grad-CAM, dec_conv4 pooled to 7x7", "gc_dec4_pooled7_real_minus_shuffled", ARMS),
+        ("Grad-CAM, dec_conv2 (28x28)", "gc_dec2_native28_real_minus_shuffled", ["fed", "central", "central_reset", "ablation"]),
+        ("Grad-CAM, dec_conv4 (112x112)", "gc_dec4_native112_real_minus_shuffled", ARMS)]
+fig, ax = plt.subplots(figsize=(W * 1.15, H * 1.35))
+for i, (lab, key, arms) in enumerate(rows):
+    for j, arm in enumerate(ARMS):
+        if arm not in arms or key not in SB[arm]: continue
+        v = 100 * np.array(SB[arm][key]["values"]); y = i + (j - 1.5) * 0.17
+        ax.plot(v, y + np.linspace(-0.03, 0.03, len(v)), "o", color=ARMC[arm], ms=2.8, alpha=0.85, label=ARML[arm].replace("\n", " ") if i == 2 else None)
+        ax.vlines(v.mean(), y - 0.07, y + 0.07, color="k", lw=1.0)
+ax.axvline(0, color="0.4", ls=":", lw=1.0)
+ax.set_yticks(range(len(rows))); ax.set_yticklabels([r[0] for r in rows], fontsize=6.6); ax.invert_yaxis()
+ax.set_xlabel("In-mask fraction, real minus shuffled control (percentage points)")
+ax.grid(axis="x", alpha=0.3, lw=0.4)
+ax.legend(frameon=False, loc="upper right", fontsize=6.3, title="Training arm (dots = seeds, bar = mean)", title_fontsize=6.3)
 save(fig, "complementarity")
+
+# --- COVID-QU-Ex: Dice by class and arm (five seeded runs each) ---
+C = RP["covidqu_ex_test"]["per_model"]
+groups = [("Overall", None), ("COVID-19", "COVID-19"), ("Non-COVID", "Non-COVID"), ("Normal", "Normal")]
+def cov_vals(arm, cls):
+    if arm == "central_reset":   # per-class values were computed in the same session as the class labels (aligned)
+        if cls is None: return np.array(CR["external"]["covid"]["mean_dice"]["per_arm"]["central_reset"]["values"])
+        return np.array(CR["external"]["covid"]["by_class_mean_dice"][cls]["central_reset"]["values"])
+    return np.array([C[f"{arm}_seed{s}"]["dice"] if cls is None else C[f"{arm}_seed{s}"]["by_class"][cls]["dice"] for s in range(5)])
+fig, ax = plt.subplots(figsize=(W * 1.7, H))
+for g, (lab, cls) in enumerate(groups):
+    for k, arm in enumerate(ARMS):
+        v = cov_vals(arm, cls)
+        x = g + (k - 1.5) * 0.2; jit = np.linspace(-0.05, 0.05, 5)
+        ax.plot(x + jit, v, "o", color=ARMC[arm], ms=3.0, alpha=0.9, label=ARML[arm].replace("\n", " ") if g == 0 else None)
+        ax.hlines(v.mean(), x - 0.09, x + 0.09, color="k", lw=1.1)
+ax.set_xticks(range(4)); ax.set_xticklabels([f"{l}\n(n = {2395 if c=='COVID-19' else 2253 if c=='Non-COVID' else 2140 if c=='Normal' else 6788})" for l, c in groups])
+ax.set_ylabel("Per-image Dice (COVID-QU-Ex test)"); ax.set_ylim(0.68, 1.0); ax.grid(axis="y", alpha=0.3, lw=0.4)
+ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4, fontsize=6.3)
+save(fig, "covidqu")
 print("done ->", out)
